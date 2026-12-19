@@ -1,6 +1,6 @@
 // Keeps the trainer working offline once it has been opened.
 // Bump the version to make phones pick up a new copy of the app.
-const CACHE = 'trainer-v4';
+const CACHE = 'trainer-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

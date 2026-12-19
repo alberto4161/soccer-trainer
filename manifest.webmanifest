@@ -1,6 +1,6 @@
 {
-  "name": "Soccer session trainer",
-  "short_name": "Soccer trainer",
+  "name": "AR Training",
+  "short_name": "AR Training",
   "description": "Soccer drills, workouts and timers. Pick a ready workout or build your own, then run it with each player called up in turn.",
   "start_url": "./",
   "scope": "./",

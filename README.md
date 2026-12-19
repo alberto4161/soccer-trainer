@@ -1,6 +1,6 @@
-# Soccer session trainer
+# AR Training
 
-A soccer training app you can add to your phone. Pick a ready workout or build your own, choose how many players, and run drills with timers, rest and turns called out.
+A soccer training app you can add to your phone. Pick a ready workout or build your own, choose how many players, and run drills with timers, rest and turns called out. Each drill has a minimum number of players, and drills your group is too small for are left out of the plan.
 
 Live link: https://alberto4161.github.io/soccer-trainer/
 

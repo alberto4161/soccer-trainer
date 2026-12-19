@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Soccer session trainer</title>
+<title>AR Training</title>
 <meta name="description" content="Free soccer training app. Pick a ready workout or build your own, choose how many players, and run drills with timers, rest and turns called out.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12673c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Soccer trainer">
+<meta name="apple-mobile-web-app-title" content="AR Training">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Soccer session trainer">
+<meta property="og:title" content="AR Training">
 <meta property="og:description" content="Free soccer training app with drills, workouts and timers. Add it to your phone and use it at practice.">
 <meta property="og:image" content="https://alberto4161.github.io/soccer-trainer/icon-512.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -66,10 +66,19 @@ ol.plan{list-style:none;margin:0;padding:0}ol.plan li{display:grid;grid-template
 .who{font:700 clamp(38px,11vw,84px)/1 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}
 .clock{font:700 clamp(92px,30vw,220px)/.85 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
 .stage svg{max-width:560px}.ctl{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px;max-width:640px;width:100%;margin:auto}.ctl button{min-height:60px;font-size:18px;padding:6px}
+#splash{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;color:#fff;background:radial-gradient(circle at 30% 25%,#1b8a50,#0b4d2b);transition:opacity .35s}
+#splash img{width:128px;height:128px;border-radius:28px;box-shadow:0 10px 30px #0005}
+#splash h1{font-size:clamp(56px,15vw,104px)}#splash p{font-size:18px;opacity:.85}
+#splash .load{width:200px;height:6px;border-radius:3px;background:#ffffff33;overflow:hidden}#splash .load i{display:block;height:100%;width:0;background:#fff;animation:fill .9s ease-out forwards}
+#splash button{min-width:220px;min-height:60px;font-size:22px;background:#fff;color:#0b4d2b;opacity:0;transition:opacity .3s}
+#splash.ready .load{display:none}#splash.ready button{opacity:1}#splash.out{opacity:0;pointer-events:none}
+@keyframes fill{to{width:100%}}
+@media(prefers-reduced-motion:reduce){#splash,#splash button{transition:none}#splash .load i{animation:none;width:100%}}
 @media(min-width:760px){.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.stage{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;align-items:center}.who{font-size:clamp(38px,6vw,84px)}.clock{font-size:clamp(92px,17vw,220px)}.stage svg{max-width:none}}
 </style>
 </head>
 <body>
+<div id="splash"><img src="icon-512.png" alt=""><h1>AR Training</h1><p>Soccer drills, workouts and timers</p><div class="load" role="progressbar" aria-label="Loading"><i></i></div><button id="go" disabled>Start</button></div>
 <main id="app"></main>
 <nav id="tabs" aria-label="Main"></nav>
 <div id="toast" role="status" hidden></div>
@@ -172,8 +181,10 @@ const pitch=(dia,label,id='')=>`<svg class="pitch" ${id&&`id="${id}"`} viewBox="
 const resolve=it=>{const d=get(it.drill);return d&&norm({...d,...Object.fromEntries(['mode','sets','work','reps','rest','cue'].filter(k=>it[k]!=null).map(k=>[k,it[k]]))})};
 const dose=d=>`${plural(d.sets,'set')} × ${d.mode==='reps'?plural(d.reps,'rep'):mmss(d.work)}`+(cueOn(d)?`, color every ${d.cue}s`:'');
 const turnText=d=>d.group===0?'Everyone together':d.group===1?'One at a time':d.group+' at a time';
+const split=(w,N)=>{const ds=w.items.map(resolve).filter(Boolean);return{ok:ds.filter(d=>d.players<=N),out:ds.filter(d=>d.players>N)}};
+const leftOut=(out,N)=>out.length?`<p class="warn small">Left out with ${plural(N,'player')}: ${out.map(d=>`${esc(d.name)} (needs ${d.players})`).join(', ')}</p>`:'';
 function build(w,names){
-  const S=[],ds=w.items.map(resolve).filter(Boolean),P=names.length;
+  const S=[],P=names.length,ds=split(w,P).ok;
   ds.forEach((d,di)=>{
     const solo=!d.group||P<=d.group,turns=solo?1:Math.ceil(P/d.group);let ptr=0;
     const base={d,di,dn:ds.length,sets:d.sets,turns};
@@ -215,10 +226,10 @@ crew(){
   <div class="gap"><h2>Names</h2><p class="soft">Optional. The app calls these out when it is their turn.</p><div class="steps">${here.map((x,i)=>`<input id="p-${i}" data-p="${i}" maxlength="24" aria-label="Name of player ${i+1}" placeholder="Player ${i+1}" value="${esc(x)}">`).join('')}</div></div>
   <button class="go big" data-a="crewNext">Continue</button></div>`},
 list(){
-  const N=here.length,ws=list('workout').map(w=>{const ds=w.items.map(resolve).filter(Boolean);return{w,ds,no:ds.filter(d=>d.players>N)}}).sort((a,b)=>!!a.no.length-!!b.no.length);
+  const N=here.length,ws=list('workout').map(w=>{const{ok,out}=split(w,N);return{w,ds:ok,no:out}}).sort((a,b)=>!a.ds.length-!b.ds.length||!!a.no.length-!!b.no.length);
   return`<div class="stack"><div class="row between">${back('home')}<button data-a="flow" data-n="ready">${plural(N,'player')}, change</button></div><h1>Pick a workout</h1>
-  ${ws.map(({w,ds,no})=>`<section class="work"><div><h2>${esc(w.name)}</h2><p class="soft">${plural(ds.length,'drill')}${ds.length?', '+mins(w,here):''}</p>${no.length?`<p class="warn">${esc(no[0].name)} needs ${no[0].players}+ players${no.length>1?`, and ${no.length-1} more`:''}</p>`:''}</div>
-   ${ds.length?`<div class="strip">${ds.slice(0,6).map(d=>pitch(d.dia,d.name)).join('')}</div><p class="soft small">${ds.map(d=>esc(d.name)).join(', ')}</p>`:'<p>No drills yet. Edit this workout to add some.</p>'}
+  ${ws.map(({w,ds,no})=>`<section class="work"><div><h2>${esc(w.name)}</h2><p class="soft">${plural(ds.length,'drill')}${ds.length?', '+mins(w,here):''}</p>${leftOut(no,N)}</div>
+   ${ds.length?`<div class="strip">${ds.slice(0,6).map(d=>pitch(d.dia,d.name)).join('')}</div><p class="soft small">${ds.map(d=>esc(d.name)).join(', ')}</p>`:no.length?`<p>Every drill here needs more players.</p>`:'<p>No drills yet. Edit this workout to add some.</p>'}
    <div class="row"><button class="go grow" data-a="setup" data-id="${esc(w.id)}" ${ds.length?'':'disabled'}>Choose</button><button data-a="editW" data-id="${esc(w.id)}">Edit</button><button data-a="copyW" data-id="${esc(w.id)}">Copy</button></div></section>`).join('')||'<p>No workouts yet. Go back and build your own.</p>'}</div>`},
 drills(){
   return`<div class="stack"><div class="row between"><h1>Drills</h1><button data-a="newD">New drill</button></div>
@@ -242,7 +253,7 @@ editD(){
   <label>Focus<select id="f-focus" data-f="focus">${FOCUS.map(f=>`<option ${f===d.focus?'selected':''}>${f}</option>`).join('')}</select></label>
   <label>How it works<textarea id="f-how" data-f="how">${esc(d.how)}</textarea></label><label>Coaching points<textarea id="f-points" data-f="points">${esc(d.points)}</textarea></label><label>Equipment<input id="f-gear" data-f="gear" value="${esc(d.gear)}"></label>
   <div class="gap"><b>Who goes at once?</b><div class="chips">${[[0,'Everyone'],[1,'One at a time'],[2,'Pairs take turns'],[3,'Threes take turns'],[4,'Fours take turns']].map(([g,l])=>`<button data-a="group" data-g="${g}" aria-pressed="${g===d.group}">${l}</button>`).join('')}</div></div>
-  ${modeChips('',d)}<div class="steps">${num('players','players needed',d.players,1,1,30)}${doseNums('',d)}</div>
+  ${modeChips('',d)}<div class="steps">${num('players','minimum players',d.players,1,1,30)}${doseNums('',d)}</div>
   ${d.mode==='time'?`<div class="gap"><b>Color call</b><p class="soft small">The screen changes color while this drill runs. Players shout each one.</p><div class="chips"><button data-a="cue" aria-pressed="${d.cue>0}">Color call ${d.cue>0?'on':'off'}</button>${d.cue>0?`<button data-a="flag" data-k="rnd" aria-pressed="${d.rnd}">Random speed</button><button data-a="flag" data-k="cname" aria-pressed="${d.cname}">Show color name</button>`:''}</div>${d.cue>0?`<div class="chips">${COLORS.map(([c,h])=>`<button data-a="col" data-c="${c}" aria-pressed="${d.cols.includes(c)}"><i class="dot" style="background:${h}"></i>${c}</button>`).join('')}</div>`:''}</div>`:''}
   ${view.fresh?'':'<button class="bad" data-a="delD">Delete drill</button>'}</div></div></div>`},
 editW(){
@@ -254,14 +265,14 @@ editW(){
    <div class="row"><button data-a="up" data-i="${i}" ${i?'':'disabled'} aria-label="Move ${esc(d.name)} up">↑</button><button data-a="down" data-i="${i}" ${i<w.items.length-1?'':'disabled'} aria-label="Move ${esc(d.name)} down">↓</button><button class="bad" data-a="rm" data-i="${i}" aria-label="Remove ${esc(d.name)}">Remove</button></div></div>
    ${modeChips('items.'+i+'.',d)}<div class="steps">${doseNums('items.'+i+'.',d)}</div></div>`}).join('')||'<p class="soft">Add your first drill below.</p>'}</div>
   <button class="big" data-a="pick">Add drills</button>${view.fresh?'':'<button class="bad" data-a="delW">Delete workout</button>'}</div>`},
-pick(){return`<div class="stack"><div class="row between"><h1>Add drills</h1><button class="go" data-a="picked">Done</button></div><p class="soft" id="pickn">${plural(ed.items.length,'drill')} in this workout. Tap a drill to add it. Dribbling and passing go first, shooting goes last.</p><div class="cards">${cards('pick')}</div></div>`},
+pick(){return`<div class="stack"><div class="row between"><h1>Add drills</h1><button class="go" data-a="picked">Done</button></div><p class="soft" id="pickn">${plural(ed.items.length,'drill')} in this workout. Tap a drill to add it. Drills that need more players than you have are greyed out. Dribbling and passing go first, shooting goes last.</p><div class="cards">${cards('pick')}</div></div>`},
 setup(){
-  const w=view.w,ds=w.items.map(resolve).filter(Boolean);
-  return`<div class="stack"><div>${view.from?back('drill',`data-id="${esc(view.from)}"`):back('list')}</div><div class="two"><div class="stack" style="align-content:start"><div><h1>${esc(w.name)}</h1><p class="soft">${mins(w,here)} with ${plural(here.length,'player')}</p></div>
+  const w=view.w,{ok:ds,out}=split(w,here.length);
+  return`<div class="stack"><div>${view.from?back('drill',`data-id="${esc(view.from)}"`):back('list')}</div><div class="two"><div class="stack" style="align-content:start"><div><h1>${esc(w.name)}</h1><p class="soft">${ds.length?mins(w,here)+' with '+plural(here.length,'player'):'Not enough players'}</p></div>${leftOut(out,here.length)}${ds.length?'':`<p>${out.length===1?'This drill needs':'These drills need'} at least ${Math.min(...out.map(d=>d.players))} players. Add players to start.</p>`}
   <div class="row between"><b class="grow">${here.map(esc).join(', ')}</b><button data-a="recrew">Change players</button></div>
   <div class="chips"><button data-a="sound" aria-pressed="${sound}">Beeps and voice ${sound?'on':'off'}</button></div>
-  <button class="go big" data-a="start">Start session</button></div>
-  <ol class="plan">${ds.map(d=>`<li>${pitch(d.dia,d.name)}<div><h3>${esc(d.name)}</h3><p class="soft small">${dose(d)}, ${turnText(d).toLowerCase()}</p>${here.length<d.players?`<p class="warn small">Made for ${d.players}+ players</p>`:''}</div></li>`).join('')}</ol></div></div>`},
+  <button class="go big" data-a="start" ${ds.length?'':'disabled'}>Start session</button></div>
+  <ol class="plan">${ds.map(d=>`<li>${pitch(d.dia,d.name)}<div><h3>${esc(d.name)}</h3><p class="soft small">${dose(d)}, ${turnText(d).toLowerCase()}</p></div></li>`).join('')}</ol></div></div>`},
 players(){return`<div class="stack"><h1>Players</h1><p class="soft">Saved names. They fill in for you when you choose how many players are training.</p><form class="row" id="addp"><input class="grow" style="width:auto" id="pname" maxlength="24" placeholder="Player name" aria-label="Player name"><button class="go">Add</button></form>
   <div>${roster().map((x,i,a)=>`<div class="item row between"><h3>${esc(x)}</h3><span class="row"><button data-a="pup" data-i="${i}" ${i?'':'disabled'} aria-label="Move ${esc(x)} up">↑</button><button class="bad" data-a="prm" data-i="${i}" aria-label="Remove ${esc(x)}">Remove</button></span></div>`).join('')||'<p>No players yet.</p>'}</div></div>`}
 };
@@ -270,7 +281,7 @@ const doseNums=(p,d)=>num(p+'sets',d.group?'sets each':'sets',d.sets,1,1,20)+(d.
 function cards(kind){
   const L=list('drill').filter(d=>kind==='pick'||((!filter||d.focus===filter)&&(d.name+' '+d.how+' '+d.focus).toLowerCase().includes(q.toLowerCase())));
   const no=d=>kind==='pick'&&here&&d.players>here.length;L.sort((a,b)=>no(a)-no(b));
-  return L.map(d=>`<button class="card" data-a="${kind}" data-id="${esc(d.id)}">${pitch(d.dia,d.name)}<h3>${esc(d.name)}</h3><span class="soft small">${esc(d.focus)}, ${d.players}+ players, ${dose(d)}</span>${no(d)?`<span class="warn small">Needs ${d.players}+ players</span>`:''}</button>`).join('')||'<p>No drills match. Clear the search or make a new one.</p>';
+  return L.map(d=>`<button class="card" data-a="${kind}" data-id="${esc(d.id)}" ${no(d)?'disabled':''}>${pitch(d.dia,d.name)}<h3>${esc(d.name)}</h3><span class="soft small">${esc(d.focus)}, ${d.players}+ players, ${dose(d)}</span>${no(d)?`<span class="warn small">Needs ${d.players}+ players, you have ${here.length}</span>`:''}</button>`).join('')||'<p>No drills match. Clear the search or make a new one.</p>';
 }
 function draw(){
   $('#app').innerHTML=V[view.name]();
@@ -427,6 +438,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&
 document.addEventListener('input',e=>{const f=e.target.dataset.f;if(e.target.dataset.p)here[+e.target.dataset.p]=e.target.value;if(f&&ed)ed[f]=e.target.value;if(e.target.id==='q'){q=e.target.value;$('#cards').innerHTML=cards('drill')}});
 document.addEventListener('change',e=>{if(e.target.id==='addto'&&e.target.value){const w=clone(get(e.target.value));slot(w.items,view.id);save(w);e.target.value='';toast('Added to '+w.name)}});
 document.addEventListener('submit',e=>{e.preventDefault();const v=$('#pname').value.trim(),a=roster();if(!v)return;if(a.includes(v)){toast(v+' is already on the list');return}names([...a,v]);draw();$('#pname').focus()});
+/* ---------- Opening screen ---------- */
+{
+  const sp=$('#splash'),b=$('#go');
+  setTimeout(()=>{sp.classList.add('ready');b.disabled=false;b.focus()},matchMedia('(prefers-reduced-motion: reduce)').matches?0:900);
+  b.onclick=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}sp.classList.add('out');setTimeout(()=>sp.remove(),400)};
+}
 draw();connect();
 }
 </script>

@@ -166,7 +166,7 @@ D('s-stretch','Cool-down stretch','Cool-down',1,0,'time',4,30,1,5,'None','Hold o
 {id:'w-1v1',kind:'workout',name:'1v1 to goal session',change:45,swap:8,items:[{drill:'s-taps',sets:2},{drill:'d-moves',sets:2},{drill:'a-pass'},{drill:'a-twogoals'},{drill:'a-race'},{drill:'a-chase'},{drill:'s-stretch',sets:2}]},
 {id:'w-def',kind:'workout',name:'Defending session',change:45,swap:8,items:[{drill:'s-taps',sets:2},{drill:'df-tackle',sets:2},{drill:'df-jockey'},{drill:'df-close'},{drill:'s-1v1'},{drill:'df-cover'},{drill:'s-stretch',sets:2}]},
 {id:'w-fit',kind:'workout',name:'Fitness day',change:30,swap:5,items:[{drill:'s-taps',sets:2},{drill:'ft-dribble'},{drill:'ft-zigzag'},{drill:'s-shuttle'},{drill:'ft-ladder'},{drill:'ft-core'},{drill:'s-stretch',sets:2}]},
-{id:'roster',kind:'roster',names:['Player 1']}];
+{id:'roster',kind:'roster',names:[]}];
 
 /* ---------- Saving: this browser first, then the signed-in account ---------- */
 const LS='sessionTrainer1',load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -180,7 +180,7 @@ function norm(o){
 const all=()=>{const m={};for(const s of SEED)m[s.id]=s;for(const k in mine)m[k]=mine[k];return m};
 const get=id=>{const o=all()[id];return o&&!o.deleted?norm(o):null};
 const list=k=>Object.values(all()).filter(o=>o.kind===k&&!o.deleted).map(norm);
-const roster=()=>get('roster')?.names||[];
+const roster=()=>(get('roster')?.names||[]).filter(x=>!/^Player \d+$/.test(x));
 function save(o){const c=JSON.parse(JSON.stringify(o));mine[c.id]=c;dirty[c.id]=1;put(LS,mine);put(LS+'d',dirty);push(c.id)}
 async function push(id){
   if(!remote||sending[id]||!dirty[id])return;
@@ -233,15 +233,16 @@ const turnText=d=>d.group===0?'Everyone together':d.group===1?'One at a time':d.
 const split=(w,N)=>{const ds=w.items.map(resolve).filter(Boolean);return{ok:ds.filter(d=>d.players<=N),out:ds.filter(d=>d.players>N)}};
 const leftOut=(out,N)=>out.length?`<p class="warn small">Left out with ${plural(N,'player')}: ${out.map(d=>`${esc(d.name)} (needs ${d.players})`).join(', ')}</p>`:'';
 function build(w,names){
-  const S=[],P=names.length,ds=split(w,P).ok;
+  const S=[],P=names.length,ds=split(w,P).ok;let rot=0;
   ds.forEach((d,di)=>{
-    const solo=!d.group||P<=d.group,turns=solo?1:Math.ceil(P/d.group);let ptr=0;
+    // Each drill starts where the last one stopped, so extra turns with odd numbers are shared out.
+    const solo=!d.group||P<=d.group,turns=solo?1:Math.ceil(P/d.group),start=rot;let ptr=start;
     const base={d,di,dn:ds.length,sets:d.sets,turns};
     const at=p=>solo?names:Array.from({length:d.group},(_,i)=>names[(p+i)%P]);
-    if(!di)S.push({...base,type:'ready',secs:10,active:at(0),set:1,turn:1});
-    else if(w.change)S.push({...base,type:'change',secs:w.change,active:at(0),set:1,turn:1});
+    if(!di)S.push({...base,type:'ready',secs:10,active:at(ptr),set:1,turn:1});
+    else if(w.change)S.push({...base,type:'change',secs:w.change,active:at(ptr),set:1,turn:1});
     for(let s=1;s<=d.sets;s++){
-      if(!solo&&P%d.group===0)ptr=0;
+      if(!solo&&P%d.group===0)ptr=start;
       for(let t=1;t<=turns;t++){
         const active=at(ptr);
         if(s>1&&t===1&&d.rest)S.push({...base,type:'rest',secs:d.rest,active,set:s,turn:t});
@@ -250,6 +251,7 @@ function build(w,names){
         ptr+=d.group;
       }
     }
+    if(!solo)rot=ptr%P;
   });
   return S;
 }
@@ -444,7 +446,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 /* ---------- Actions ---------- */
 const setPath=(k,v)=>{const p=k.split('.');let o=ed;while(p.length>1)o=o[p.shift()];o[p[0]]=v};
 const getPath=k=>{const p=k.split('.');if(p[0]==='items')return resolve(ed.items[p[1]])[p[2]];return ed[k]};
-const RANK={'Warm-up':0,'Dribbling':1,'Ball mastery':1,'Passing':2,'Defending':3,'Fitness':3,'1v1 to goal':4,'Shooting':4,'Cool-down':5},rank=id=>RANK[get(id)?.focus]??3;
+const RANK={'Warm-up':0,'Dribbling':1,'Ball mastery':1,'Passing':2,'Defending':3,'1v1 to goal':4,'Shooting':4,'Fitness':4.5,'Cool-down':5},rank=id=>RANK[get(id)?.focus]??3;
 const slot=(items,id)=>{let i=items.length;while(i&&rank(items[i-1].drill)>rank(id))i--;items.splice(i,0,{drill:id})};
 const freeName=()=>{let k=1;while(here.includes('Player '+k))k++;return'Player '+k};
 function crew(x){if(!here)here=roster().slice(0,12);if(!here.length)here=['Player 1'];go('crew',x)}
@@ -473,7 +475,7 @@ group(b){ed.group=+b.dataset.g;ed.players=Math.max(ed.players,ed.group||1);draw(
 num(b){const{k,s,min,max,t}=b.dataset,v=clamp(getPath(k)+ +s,+min,+max);setPath(k,v);$('#v-'+k.replace(/\./g,'-')).textContent=t==='2'?v+'s':t?mmss(v):v},
 setup:b=>go('setup',{w:get(b.dataset.id)}),one:b=>{const d=get(b.dataset.id);crew({next:'setup',from:d.id,w:{id:'one',name:d.name,change:0,swap:5,items:[{drill:d.id}]}})},
 flow:b=>crew({next:b.dataset.n}),recrew:()=>crew({next:'setup',w:view.w,from:view.from}),
-count(b){const k=+b.dataset.n,pool=roster().filter(x=>!here.includes(x));while(here.length<k)here.push(pool.shift()||freeName());here.length=k;draw()},
+count(b){const k=+b.dataset.n,real=here.filter(x=>x.trim()&&!/^Player \d+$/.test(x)),pool=roster().filter(x=>!real.includes(x));here=real.slice(0,k);while(here.length<k)here.push(pool.shift()||freeName());draw()},
 crewNext(){
   const raw=here.map(x=>x.trim());here=[];
   for(const x of raw){let y=x||freeName(),k=2;while(here.includes(y))y=(x||'Player')+' '+k++;here.push(y)}
